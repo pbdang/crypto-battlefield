@@ -1581,12 +1581,29 @@ function validateFeed(f) {
   if (f.nextCursor !== undefined && (!num(f.nextCursor) || f.nextCursor < 0)) bad('nextCursor');
   if (f.hasMore !== undefined && typeof f.hasMore !== 'boolean') bad('hasMore');
   if (f.init !== undefined && f.init !== 0 && f.init !== 1) bad('init');
-  if (f.dataStatus !== undefined && (!f.dataStatus || typeof f.dataStatus !== 'object' || Array.isArray(f.dataStatus))) bad('dataStatus');
+  if (f.stale !== undefined && typeof f.stale !== 'boolean') bad('stale');
+  if (f.staleAgeMs !== undefined && (!num(f.staleAgeMs) || f.staleAgeMs < 0)) bad('staleAgeMs');
+  if (f.dataStatus !== undefined) {
+    const ds = f.dataStatus;
+    if (!ds || typeof ds !== 'object' || Array.isArray(ds)) bad('dataStatus');
+    for (const k of ['stale','gap','resync','cursorAhead','hasMore']) if (ds[k] !== undefined && typeof ds[k] !== 'boolean') bad('dataStatus.' + k);
+    for (const k of ['staleAgeMs','generatedAt','version','bufferMin','bufferMax','evictedUpTo','evictedCount','evictedBigCount','memoryCursor','persistedCursor','deliverableCursor','droppedBigCount']) if (ds[k] !== undefined && ds[k] !== null && (!num(ds[k]) || ds[k] < 0)) bad('dataStatus.' + k);
+    for (const k of ['gapFrom','gapTo']) if (ds[k] !== undefined && ds[k] !== null && (!num(ds[k]) || ds[k] < 0)) bad('dataStatus.' + k);
+  }
   if (f.flow !== undefined) {
     const fl = f.flow;
     if (!fl || !fl['10s'] || !fl['60s'] || !num(fl['10s'].buy) || !num(fl['10s'].sell) || !num(fl['60s'].buy) || !num(fl['60s'].sell)) bad('flow');
   }
   return f;
+}
+function feedDataState(f) {
+  const ds = f.dataStatus || {};
+  const stale = !!(f.stale || ds.stale);
+  const gap = !!ds.gap, cursorAhead = !!ds.cursorAhead;
+  const resync = !!(ds.resync || gap || cursorAhead);
+  // stale 与 init/gap/resync 一样禁止正常增量消费：不炮火、不 recordFlow、不推进游标
+  const incremental = !f.init && !resync && !stale;
+  return { stale, gap, resync, cursorAhead, incremental, staleAgeMs: ds.staleAgeMs || f.staleAgeMs || 0, gapFrom: ds.gapFrom ?? null, gapTo: ds.gapTo ?? null };
 }
 /* FE-BATCH3-END */
 window.__feedValidate = validateFeed;
@@ -1604,11 +1621,8 @@ async function poll() {
     state.failCount = 0; state.lastError = null;
     // FE-03：数据状态识别（旧 Feed 无 dataStatus 时按正常实时处理）
     const ds = f.dataStatus || {};
-    const stale = !!(f.stale || ds.stale);
-    const gap = !!ds.gap, cursorAhead = !!ds.cursorAhead;
-    const resync = !!(ds.resync || gap || cursorAhead);
-    const incremental = !f.init && !resync; // gap/resync 阻止正常增量消费
-    state.dataStatus = { stale, gap, resync, cursorAhead, staleAgeMs: ds.staleAgeMs || f.staleAgeMs || 0, gapFrom: ds.gapFrom ?? null, gapTo: ds.gapTo ?? null };
+    const { stale, gap, resync, cursorAhead, incremental } = feedDataState(f);
+    state.dataStatus = feedDataState(f);
     setConnection(stale ? 'stale' : 'live');
     if ($('marketSource')) $('marketSource').textContent = stale ? 'BINANCE 中转 · 数据过期' : 'BINANCE 中转';
     if (f.tk[4]) S.open = f.tk[4];
@@ -1616,7 +1630,7 @@ async function poll() {
     let flowB = 0, flowS = 0;
     for (const [a, side, usd, price, ts] of f.trades) {
       if (incremental) { fireQueue.push({ side, usd, price, ts }); if (side > 0) flowB += usd; else flowS += usd; }
-      if (usd >= 50000 && !resync) addTradeRow(side, usd, price, ts);
+      if (usd >= 50000 && !resync && !stale) addTradeRow(side, usd, price, ts);
     }
     // 小单聚合展开为炮火事件（数量封顶，金额均分；仅正常增量）
     if (incremental) for (const [side, cnt, total] of f.small) {
@@ -1626,14 +1640,14 @@ async function poll() {
     }
     if (incremental) recordFlow(flowB, flowS); // 短时成交流：压制反压的数据源
     const nc = (typeof f.nextCursor === 'number') ? f.nextCursor : f.lastAgg;
-    if (cursorAhead) S.lastAgg = nc; // 游标超前：回退到服务端可交付游标
-    else if (nc > S.lastAgg) S.lastAgg = nc; // 失败/过期快照游标倒退时不回退、不跳过
+    if (!stale && cursorAhead) S.lastAgg = nc; // 游标超前：回退到服务端可交付游标
+    else if (!stale && nc > S.lastAgg) S.lastAgg = nc; // stale 禁止推进/回退游标，恢复后正常处理
     updateBalanceAgg(f, f.win[0], f.win[1]);
     if (stale) $('status').textContent = '数据过期 · Binance 中转快照（约 ' + Math.max(1, Math.round(state.dataStatus.staleAgeMs / 1000)) + ' 秒前）· 重试中';
     else if (gap) $('status').textContent = '数据缺口已重同步 · 缺失 ' + (ds.gapFrom ?? '?') + '–' + (ds.gapTo ?? '?') + ' · ' + clockText(Date.now());
     else if (resync) $('status').textContent = '游标已重同步 · Binance 中转 · ' + clockText(Date.now());
     else $('status').textContent = '实时 · Binance 中转 · ' + clockText(Date.now());
-    if (!f.hasMore || resync) break;
+    if (!f.hasMore || resync || stale) break; // stale 不分页消费过期增量
    }
   } catch (e) {
     // FE-01/FE-02：超时/HTTP/结构错误均不推进 lastAgg、不污染已显示状态
