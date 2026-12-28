@@ -1495,6 +1495,12 @@ function updateBalanceAgg(f, bv, sv, stale) {
   }
   finishBalance(bid, ask, bv, sv, stale);
 }
+/* 军旗视觉一致：旗在±12=当日±2%。压制偏移/冲量不得让视觉战线提前越旗；
+   当日涨跌未达±2%时战线钳在旗内侧(±11.85)，达到±2%才允许越旗夺旗。 */
+function clampFrontVisual(x) {
+  const d = S.dayPct || 0;
+  return clampN(x, d <= -2 ? -20 : -11.85, d >= 2 ? 20 : 11.85);
+}
 function finishBalance(bid, ask, bv, sv, stale) {
   const bid0 = bid, ask0 = ask;
   $('bidLiq').textContent = fmt$(bid); $('askLiq').textContent = fmt$(ask);
@@ -1516,10 +1522,10 @@ function finishBalance(bid, ask, bv, sv, stale) {
   // 短时动量/吃单/盘口只作封顶±1单位的小幅叠加（旧版叠加可达±10+冲量±5，同为48600位置能差十几单位，已废弃）
   const dayPush = clampN(day * 6, -12, 12);
   const overlay = clampN(clampN(ch60 * 5, -.5, .5) + taker * .3 + depth * .2, -1, 1);
-  S.frontDay = dayPush; S.frontOverlay = overlay;
+  S.dayPct = day; S.frontDay = dayPush; S.frontOverlay = overlay;
   // 前线基准锚定价格坐标(dayPush)，压制只在锚点附近偏移(forceTick更新suppressOffset,封顶±5)
-  S.frontBase = clampN(dayPush + overlay + (S.suppressOffset || 0), dayPush - 5.8, dayPush + 5.8);
-  S.frontT = clampN(S.frontBase + S.impulse, -20, 20);
+  S.frontBase = clampFrontVisual(clampN(dayPush + overlay + (S.suppressOffset || 0), dayPush - 5.8, dayPush + 5.8));
+  S.frontT = clampFrontVisual(S.frontBase + S.impulse);
   if (stale) return; // stale只作参考展示：冻结战力/价格历史/活跃度，不触发分级胜利
   const nowMs = Date.now();
   if (S.price) { S.pxHist.push({ t: nowMs, p: S.price }); while (S.pxHist.length && nowMs - S.pxHist[0].t > 90000) S.pxHist.shift(); }
@@ -1545,7 +1551,7 @@ function forceTick() {
   // 频繁拉锯手感:旧版前线形状tanh(s*1.6)只作锚点附近偏移放大(±5单位≈±0.83%价格等效),
   // 基准仍是当日涨跌价格坐标——压制不能把战线推过价格锚±5.8,更不能与价格长期脱钩反向。
   S.suppressOffset = Math.tanh(S.forceS * 1.6) * 5;
-  if (S.frontDay !== undefined) S.frontBase = clampN(S.frontDay + (S.frontOverlay || 0) + S.suppressOffset, S.frontDay - 5.8, S.frontDay + 5.8);
+  if (S.frontDay !== undefined) S.frontBase = clampFrontVisual(clampN(S.frontDay + (S.frontOverlay || 0) + S.suppressOffset, S.frontDay - 5.8, S.frontDay + 5.8));
   const ff = $('forceFill'); if (ff) ff.style.width = (S.force * 100).toFixed(1) + '%';
   const fg = $('forceG'), fr2 = $('forceR');
   if (fg) fg.textContent = (S.force * 100).toFixed(0) + '%';
@@ -6983,9 +6989,9 @@ function animate() {
   weather.envFlash = Math.max(0, weather.envFlash - dt * 2.4);
   // 战绩平衡与战线
   S.impulse *= Math.exp(-dt * .6); S.pushG *= Math.exp(-dt * .3); S.pushR *= Math.exp(-dt * .3);
-  S.frontT = clampN(S.frontBase + S.impulse, -20, 20);
+  S.frontT = clampFrontVisual(S.frontBase + S.impulse);
   const _prevFront = S.front;
-  S.front += (S.frontT - S.front) * Math.min(1, dt * 2.4); // 快速收敛到价格坐标，减少平滑滞后造成的同价不同位
+  S.front = clampFrontVisual(S.front + (S.frontT - S.front) * Math.min(1, dt * 2.4)); // 快速收敛；未达±2%不越军旗
   S.frontVel = ((S.front - _prevFront) / Math.max(dt, .001)) * .35 + (S.frontVel || 0) * .65; // 战线速度：部队整队随价格进退
   colorTerrain(S.front);
   // 天气
