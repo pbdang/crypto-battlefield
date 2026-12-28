@@ -90,11 +90,13 @@ button{cursor:pointer}
 .status-dot.live{background:var(--green);box-shadow:0 0 0 4px rgba(85,221,131,.12),0 0 12px rgba(85,221,131,.7);animation:pulseDot 2s ease-in-out infinite}
 .status-dot.sim{background:var(--amber);box-shadow:0 0 0 4px rgba(255,179,71,.12),0 0 12px rgba(255,179,71,.45)}
 .status-dot.off{background:var(--faint)}
+.status-dot.stale{background:var(--amber);box-shadow:0 0 0 4px rgba(255,179,71,.12),0 0 12px rgba(255,179,71,.45)}
 @keyframes pulseDot{50%{box-shadow:0 0 0 6px rgba(85,221,131,.04),0 0 16px rgba(85,221,131,.85)}}
 #status{overflow:hidden;text-overflow:ellipsis;max-width:310px}
 .mode-badge{padding:2px 7px;border:1px solid var(--line-strong);border-radius:20px;font-size:10px;line-height:1.45;color:var(--muted);font-weight:700;letter-spacing:.04em}
 .mode-badge.live{color:#a7f0bd;border-color:rgba(85,221,131,.34);background:rgba(32,107,59,.22)}
 .mode-badge.sim{color:#ffd695;border-color:rgba(255,179,71,.36);background:rgba(120,74,20,.24)}
+.mode-badge.stale{color:#ffd695;border-color:rgba(255,179,71,.36);background:rgba(120,74,20,.24)}
 .top-spacer{flex:1}
 .top-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
 .top-btn{
@@ -1345,9 +1347,9 @@ function clearBook(msg) {
 function setConnection(conn) {
   S.connection = conn;
   const dot = $('statusDot'), badge = $('modeBadge');
-  dot.className = 'status-dot ' + (conn === 'live' ? 'live' : conn === 'sim' ? 'sim' : conn === 'off' ? 'off' : '');
-  badge.className = 'mode-badge ' + (conn === 'live' ? 'live' : conn === 'sim' ? 'sim' : '');
-  badge.textContent = conn === 'live' ? '实时数据' : conn === 'sim' ? '离线演习' : conn === 'off' ? '重连中' : '连接中';
+  dot.className = 'status-dot ' + (conn === 'live' ? 'live' : conn === 'sim' ? 'sim' : conn === 'stale' ? 'stale' : conn === 'off' ? 'off' : '');
+  badge.className = 'mode-badge ' + (conn === 'live' ? 'live' : conn === 'sim' ? 'sim' : conn === 'stale' ? 'stale' : '');
+  badge.textContent = conn === 'live' ? '实时数据' : conn === 'sim' ? '离线演习' : conn === 'stale' ? '数据过期' : conn === 'off' ? '重连中' : '连接中';
 }
 function updateChangeUI() {
   if (!S.open || !S.price) { $('todayChg').textContent = '--'; $('todayChg').className = 'price-change'; return; }
@@ -1542,7 +1544,53 @@ function applyTicker(t) {
 /* =========================================================
    实时轮询 + 离线演习兜底
    ========================================================= */
-const state = { demo: false, forcedDemo: FORCE_DEMO, polling: false, failCount: 0, demoTimer: null, retryTimer: null };
+const state = { demo: false, forcedDemo: FORCE_DEMO, polling: false, failCount: 0, demoTimer: null, retryTimer: null, lastError: null, dataStatus: null };
+/* FE-BATCH3-BEGIN FE-01/FE-02 纯函数（测试可抽取） */
+const FEED_TIMEOUT_MS = 7000;
+async function fetchFeedJSON(url, timeoutMs) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs || FEED_TIMEOUT_MS);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('请求超时');
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+function validateFeed(f) {
+  const bad = m => { throw new Error('Feed结构无效: ' + m); };
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const pair = (v, n) => Array.isArray(v) && v.length >= n && v.slice(0, n).every(num);
+  if (!f || typeof f !== 'object' || Array.isArray(f)) bad('非对象');
+  if (!pair(f.tk, 5) || f.tk[0] <= 0) bad('tk');
+  if (!Array.isArray(f.trades)) bad('trades');
+  for (const t of f.trades) if (!Array.isArray(t) || t.length < 5 || !num(t[0]) || (t[1] !== 1 && t[1] !== -1) || !num(t[2]) || t[2] < 0 || !num(t[3]) || t[3] <= 0 || !num(t[4])) bad('trades条目');
+  if (!Array.isArray(f.small)) bad('small');
+  for (const t of f.small) if (!Array.isArray(t) || t.length < 3 || (t[0] !== 1 && t[0] !== -1) || !num(t[1]) || t[1] < 0 || !num(t[2]) || t[2] < 0) bad('small条目');
+  if (!num(f.lastAgg) || f.lastAgg < 0) bad('lastAgg');
+  if (!pair(f.win, 2) || f.win[0] < 0 || f.win[1] < 0) bad('win');
+  if (!pair(f.liq, 2) || f.liq[0] < 0 || f.liq[1] < 0) bad('liq');
+  if (!f.bands || !pair(f.bands.bid, 5) || !pair(f.bands.ask, 5)) bad('bands');
+  if (!f.walls || !Array.isArray(f.walls.bid) || !Array.isArray(f.walls.ask)) bad('walls');
+  for (const w of [...f.walls.bid, ...f.walls.ask]) if (!Array.isArray(w) || w.length < 2 || !num(w[0]) || !num(w[1])) bad('walls条目');
+  if (!f.book || !Array.isArray(f.book.asks) || !Array.isArray(f.book.bids)) bad('book');
+  for (const w of [...f.book.asks, ...f.book.bids]) if (!Array.isArray(w) || w.length < 2 || !num(w[0]) || !num(w[1])) bad('book条目');
+  // 新增字段向后兼容：缺失允许，存在则必须类型正确
+  if (f.nextCursor !== undefined && (!num(f.nextCursor) || f.nextCursor < 0)) bad('nextCursor');
+  if (f.hasMore !== undefined && typeof f.hasMore !== 'boolean') bad('hasMore');
+  if (f.init !== undefined && f.init !== 0 && f.init !== 1) bad('init');
+  if (f.dataStatus !== undefined && (!f.dataStatus || typeof f.dataStatus !== 'object' || Array.isArray(f.dataStatus))) bad('dataStatus');
+  if (f.flow !== undefined) {
+    const fl = f.flow;
+    if (!fl || !fl['10s'] || !fl['60s'] || !num(fl['10s'].buy) || !num(fl['10s'].sell) || !num(fl['60s'].buy) || !num(fl['60s'].sell)) bad('flow');
+  }
+  return f;
+}
+/* FE-BATCH3-END */
+window.__feedValidate = validateFeed;
+window.__feedState = () => ({ failCount: state.failCount, polling: state.polling, demo: state.demo, lastAgg: S.lastAgg, lastError: state.lastError, dataStatus: state.dataStatus });
 const demo = { t: 0, price: 68420, open: 66980, high: 69210, low: 66380, vol: 31.8e9 };
 
 async function poll() {
@@ -1550,39 +1598,51 @@ async function poll() {
   state.polling = true;
   try {
    for (let page = 0; page < 20; page++) { // BE-03 hasMore 分页续拉
-    const r = await fetch('/battle3d/api/feed?since=' + (S.lastAgg || 0), { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const f = await r.json();
+    const f = validateFeed(await fetchFeedJSON('/battle3d/api/feed?since=' + (S.lastAgg || 0), FEED_TIMEOUT_MS));
     if (state.demo) return;
-    state.failCount = 0;
-    setConnection('live');
-    if ($('marketSource')) $('marketSource').textContent = 'BINANCE 中转';
+    // FE-02：结构验证通过后才更新 UI 并清零失败计数
+    state.failCount = 0; state.lastError = null;
+    // FE-03：数据状态识别（旧 Feed 无 dataStatus 时按正常实时处理）
+    const ds = f.dataStatus || {};
+    const stale = !!(f.stale || ds.stale);
+    const gap = !!ds.gap, cursorAhead = !!ds.cursorAhead;
+    const resync = !!(ds.resync || gap || cursorAhead);
+    const incremental = !f.init && !resync; // gap/resync 阻止正常增量消费
+    state.dataStatus = { stale, gap, resync, cursorAhead, staleAgeMs: ds.staleAgeMs || f.staleAgeMs || 0, gapFrom: ds.gapFrom ?? null, gapTo: ds.gapTo ?? null };
+    setConnection(stale ? 'stale' : 'live');
+    if ($('marketSource')) $('marketSource').textContent = stale ? 'BINANCE 中转 · 数据过期' : 'BINANCE 中转';
     if (f.tk[4]) S.open = f.tk[4];
     applyTicker({ lastPrice: f.tk[0], highPrice: f.tk[1], lowPrice: f.tk[2], quoteVolume: f.tk[3] });
     let flowB = 0, flowS = 0;
     for (const [a, side, usd, price, ts] of f.trades) {
-      if (!f.init) { fireQueue.push({ side, usd, price, ts }); if (side > 0) flowB += usd; else flowS += usd; }
-      if (usd >= 50000) addTradeRow(side, usd, price, ts);
+      if (incremental) { fireQueue.push({ side, usd, price, ts }); if (side > 0) flowB += usd; else flowS += usd; }
+      if (usd >= 50000 && !resync) addTradeRow(side, usd, price, ts);
     }
-    // 小单聚合展开为炮火事件（数量封顶，金额均分）
-    for (const [side, cnt, total] of (f.small || [])) {
-      if (!f.init) { if (side > 0) flowB += total; else flowS += total; }
+    // 小单聚合展开为炮火事件（数量封顶，金额均分；仅正常增量）
+    if (incremental) for (const [side, cnt, total] of f.small) {
+      if (side > 0) flowB += total; else flowS += total;
       const n = Math.min(cnt, 36), each = total / Math.max(n, 1);
       for (let i = 0; i < n; i++) fireQueue.push({ side, usd: each, price: S.price, ts: Date.now() });
     }
-    if (!f.init) recordFlow(flowB, flowS); // 短时成交流：压制反压的数据源
+    if (incremental) recordFlow(flowB, flowS); // 短时成交流：压制反压的数据源
     const nc = (typeof f.nextCursor === 'number') ? f.nextCursor : f.lastAgg;
-    if (nc > S.lastAgg) S.lastAgg = nc;
+    if (cursorAhead) S.lastAgg = nc; // 游标超前：回退到服务端可交付游标
+    else if (nc > S.lastAgg) S.lastAgg = nc; // 失败/过期快照游标倒退时不回退、不跳过
     updateBalanceAgg(f, f.win[0], f.win[1]);
-    $('status').textContent = '实时 · Binance 中转 · ' + clockText(Date.now());
-    if (!f.hasMore) break;
+    if (stale) $('status').textContent = '数据过期 · Binance 中转快照（约 ' + Math.max(1, Math.round(state.dataStatus.staleAgeMs / 1000)) + ' 秒前）· 重试中';
+    else if (gap) $('status').textContent = '数据缺口已重同步 · 缺失 ' + (ds.gapFrom ?? '?') + '–' + (ds.gapTo ?? '?') + ' · ' + clockText(Date.now());
+    else if (resync) $('status').textContent = '游标已重同步 · Binance 中转 · ' + clockText(Date.now());
+    else $('status').textContent = '实时 · Binance 中转 · ' + clockText(Date.now());
+    if (!f.hasMore || resync) break;
    }
   } catch (e) {
-    state.failCount++;
+    // FE-01/FE-02：超时/HTTP/结构错误均不推进 lastAgg、不污染已显示状态
+    state.failCount++; state.lastError = String(e && e.message || e);
+    console.warn('[feed]', state.lastError);
     if (state.failCount >= 2 && !state.forcedDemo) startDemo();
     else if (!state.demo) {
       setConnection('off');
-      $('status').textContent = '数据连接重试中…';
+      $('status').textContent = '数据连接重试中…（' + state.lastError + '）';
       if (!tradeRows.length) clearBook('实时数据连接重试中');
     }
   } finally { state.polling = false; }
