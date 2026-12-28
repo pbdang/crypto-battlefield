@@ -600,7 +600,7 @@ body.weather-fog #stage{box-shadow:var(--shadow),inset 0 0 0 1px rgba(188,199,18
         </div>
         <div class="legend-block">
           <h4>战场规则</h4>
-          <p>每笔成交都生成曳光炮火，小单步兵齐射、中单机枪与炮弹；≥$5万 主战坦克；≥$10万 武装直升机低空掠过；≥$25万 重型坦克群 + 直升机火箭炸建筑；&gt;$50万 超级武器自动释放摧毁对面建筑。士兵从各自步兵营列队走出、坦克与防空车从装甲工厂开出，行军到前沿；步兵营/装甲工厂被毁时暂停出兵/出车。交火有伤亡：士兵中弹倒下，坦克/防空车被击毁后短暂冒烟起火、数秒内沉没回收不留黑残骸；直升机/战机被防空击中冒烟掉血，击毁后旋转坠落触地爆炸消失，哪边火力猛对方倒得越多，补充与伤亡动态平衡。压制由短时战况决定（近10秒/1分钟价格与主动买卖流为主、当日趋势只作背景）：一方短时战力达到65%以上即开始压制计时，跌回60%以下中断，对方大单/连续买入可直接反压切换；盟军压制进度从左往右、苏军压制从右往左，文案显示「正在压制敌方火力」；连续压制20秒取得阶段性胜利，横幅宣告、号角齐鸣、徽章闪亮、炮火庆祝；胜利后若仍在压制，进度条停在满格、计时继续上涨，压制中断才重置。另有当日分级胜利（以北京08:00开盘价计）：涨跌达±2%战线压制到极限、±3%推平敌方阵地取得决战胜利（对方建筑连环爆炸后照常重建）、±5%终极碾压；涨盟军胜、跌苏军胜，每档每日每方向只宣告一次，跨档升级再宣告。双方军旗插在大道两侧当日涨跌2%处（战线坐标±12）：价格线超越敌方军旗即夺取敌方军旗、敌方士气低落（旗面降下变暗），价格退回军旗内侧则我方夺回军旗、军心大振（重新升旗），带迟滞带防抖动重复触发；士兵坦克防空车整队锚定战线，价格推进时向前行军、回落时后撤。</p>
+          <p>每笔成交都生成曳光炮火，小单步兵齐射、中单机枪与炮弹；≥$5万 主战坦克；≥$10万 武装直升机低空掠过；≥$25万 重型坦克群 + 直升机火箭炸建筑；&gt;$50万 超级武器自动释放摧毁对面建筑。士兵从各自步兵营列队走出、坦克与防空车从装甲工厂开出，行军到前沿；步兵营/装甲工厂被毁时暂停出兵/出车。交火有伤亡：士兵中弹倒下，坦克/防空车被击毁后短暂冒烟起火、数秒内沉没回收不留黑残骸；直升机/战机被防空击中冒烟掉血，击毁后旋转坠落触地爆炸消失，哪边火力猛对方倒得越多，补充与伤亡动态平衡。压制与旧版多空战场同逻辑：战力=价格涨跌50%（10秒+1分钟）+主动吃单30%（10秒+1分钟）+±0.5%挂单20%，400毫秒平滑，当日涨跌不进战力；一方战力达到65%以上即总攻压制计时，跌回60%以下中断，对方大单/连续买入可直接反压切换；盟军压制进度从左往右、苏军压制从右往左，文案显示「正在压制敌方火力」；连续压制20秒取得阶段性胜利，横幅宣告、号角齐鸣、徽章闪亮、炮火庆祝；胜利后若仍在压制，进度条停在满格、计时继续上涨，压制中断才重置。另有当日分级胜利（以北京08:00开盘价计）：涨跌达±2%战线压制到极限、±3%推平敌方阵地取得决战胜利（对方建筑连环爆炸后照常重建）、±5%终极碾压；涨盟军胜、跌苏军胜，每档每日每方向只宣告一次，跨档升级再宣告。双方军旗插在大道两侧当日涨跌2%处（战线坐标±12）：价格线超越敌方军旗即夺取敌方军旗、敌方士气低落（旗面降下变暗），价格退回军旗内侧则我方夺回军旗、军心大振（重新升旗），带迟滞带防抖动重复触发；士兵坦克防空车整队锚定战线，价格推进时向前行军、回落时后撤。</p>
         </div>
         <div class="legend-block">
           <h4>建筑 = 挂单墙</h4>
@@ -1359,19 +1359,8 @@ function updateChangeUI() {
 }
 function tankCap(v) { return Math.max(2, Math.min(8, Math.round(v / 400000))); }
 
-function triggerSurge(side) {
-  if (!side) return;
-  S.surgeSide = side; S.surgeUntil = Date.now() + 12000; S.lastSurge = Date.now();
-  banner(side > 0 ? '⚔ 盟军总攻 · 全线压上' : '⚔ 苏军总攻 · 钢铁洪流', side > 0 ? '#55dd83' : '#ff6252');
-  assaultSfx(side);
-  if (window.__battle3d) window.__battle3d.surge(side);
-}
-function checkSurge(taker, totalVol, force) {
-  const now = Date.now();
-  if ((force || now - S.lastSurge > 90000) && S.buyVol + S.sellVol > 4e6 && Math.abs(taker) > .42) {
-    triggerSurge(taker > 0 ? 1 : -1);
-  }
-}
+/* 旧版2D无独立总攻触发：总攻即压制进入（score越过±.30），由 suppressTick 驱动兵种加速/伤亡/增援；
+   超级武器仍只由>$50万大单驱动，不随压制充能。 */
 
 /* ---------- 连续压制胜利（旧版2D逻辑）：短时战力 score 进入 |s|>.30（65%）开始压制，
    跌回 |s|<.20（60%）才中断（迟滞）；对方大单/连续买卖把 score 打过反向门槛可直接反压切换。
@@ -1393,7 +1382,7 @@ function recordFlow(buyUsd, sellUsd) {
 function flowRatio(sec) {
   const cut = Date.now() - sec * 1000; let b = 0, s = 0;
   for (const f of S.flow) if (f.t >= cut) { b += f.b; s += f.s; }
-  return b + s > 20000 ? (b - s) / (b + s) : null;
+  return b + s > 0 ? (b - s) / (b + s) : 0;
 }
 function priceChangePct(sec) {
   const cut = Date.now() - sec * 1000; let old = null;
@@ -1412,8 +1401,17 @@ function suppressUI(side, elapsed) {
 function suppressTick(now) {
   now = now || Date.now();
   const side = suppressSideNow();
-  if (!side) { SUPPRESS.side = 0; SUPPRESS.since = 0; SUPPRESS.won = false; suppressUI(0, 0); return; }
-  if (side !== SUPPRESS.side) { SUPPRESS.side = side; SUPPRESS.since = now; SUPPRESS.won = false; }
+  if (!side) {
+    if (SUPPRESS.side) { S.surgeSide = 0; S.surgeUntil = 0; }
+    SUPPRESS.side = 0; SUPPRESS.since = 0; SUPPRESS.won = false; suppressUI(0, 0); return;
+  }
+  if (side !== SUPPRESS.side) {
+    SUPPRESS.side = side; SUPPRESS.since = now; SUPPRESS.won = false;
+    // 旧版表现：进入总攻/压制即横幅+号角；3D兵种由 surgeSide/surgeUntil 驱动加速与伤亡差
+    banner(side > 0 ? '⚔ 盟军发起总攻 · 多头主动出击' : '⚔ 苏军发起总攻 · 空头主动出击', side > 0 ? '#55dd83' : '#ff6252');
+    assaultSfx(side);
+  }
+  S.surgeSide = side; S.surgeUntil = now + 1000; // 压制持续期间保持总攻驱动，退出即停
   const elapsed = (now - SUPPRESS.since) / 1000;
   suppressUI(side, elapsed);
   if (elapsed >= 20 && !SUPPRESS.won) {
@@ -1462,7 +1460,7 @@ function checkDayVictory(day, force) {
 }
 window.__dayVictory = (day) => checkDayVictory(day, true);
 window.__dayVictoryState = () => { dayVictoryLoad(); return { date: DAY_VICTORY.date, fired: { ...DAY_VICTORY.fired } }; };
-window.__suppress = () => ({ score: +(S.forceS || 0).toFixed(3), force: +S.force.toFixed(3), side: SUPPRESS.side, elapsed: SUPPRESS.side ? +((Date.now() - SUPPRESS.since) / 1000).toFixed(1) : 0, coolLeft: Math.max(0, Math.round((SUPPRESS.coolUntil - Date.now()) / 1000)), needBreak: SUPPRESS.needBreak, won: SUPPRESS.won, wins: { ...SUPPRESS.wins }, lastWinSide: SUPPRESS.lastWinSide });
+window.__suppress = () => ({ raw: +(S.forceRaw || 0).toFixed(3), parts: S.forceParts || null, score: +(S.forceS || 0).toFixed(3), force: +S.force.toFixed(3), side: SUPPRESS.side, elapsed: SUPPRESS.side ? +((Date.now() - SUPPRESS.since) / 1000).toFixed(1) : 0, coolLeft: Math.max(0, Math.round((SUPPRESS.coolUntil - Date.now()) / 1000)), needBreak: SUPPRESS.needBreak, won: SUPPRESS.won, wins: { ...SUPPRESS.wins }, lastWinSide: SUPPRESS.lastWinSide });
 window.__suppressTick = suppressTick;
 
 function updateBalance(dp, bv, sv) {
@@ -1491,6 +1489,10 @@ function updateBalanceAgg(f, bv, sv, stale) {
   const wr = rows => rows.map(([price, amt]) => ({ price, amt }));
   S.bookWalls = { price: S.price, bid: wr(f.walls.bid), ask: wr(f.walls.ask), ts: Date.now() };
   renderBook(f.book);
+  if (!stale && f.flow) { // 后端按成交原始时间统计的10s/60s窗口（BE-02），与旧版windowSum同口径
+    const fr = w => { const b = w.buy || 0, s2 = w.sell || 0; return b + s2 > 0 ? (b - s2) / (b + s2) : 0; };
+    S.serverFlow = { i10: fr(f.flow['10s']), i60: fr(f.flow['60s']), at: Date.now() };
+  }
   finishBalance(bid, ask, bv, sv, stale);
 }
 function finishBalance(bid, ask, bv, sv, stale) {
@@ -1503,17 +1505,8 @@ function finishBalance(bid, ask, bv, sv, stale) {
   const taker = (S.buyVol - S.sellVol) / Math.max(S.buyVol + S.sellVol, 1);
   const depth = (bid - ask) / Math.max(bid + ask, 1);
   const day = S.open ? (S.price / S.open - 1) * 100 : 0;
-  // 战力模型回到旧版2D：价格10秒25%+1分钟25%+吃单10秒15%+1分钟15%+挂单10%，
-  // 当日趋势只作10%背景权重——短时大单/连续买卖可反压，不会因当日跌幅一直苏军压制
-  const nowMs = Date.now();
-  if (S.price) { S.pxHist.push({ t: nowMs, p: S.price }); while (S.pxHist.length && nowMs - S.pxHist[0].t > 90000) S.pxHist.shift(); }
-  const ch10 = priceChangePct(10), ch60 = priceChangePct(60);
-  const i10 = flowRatio(10), i60 = flowRatio(60);
-  const raw = .25 * Math.tanh(ch10 / .03) + .25 * Math.tanh(ch60 / .10)
-    + .15 * (i10 == null ? taker : i10) + .15 * (i60 == null ? taker : i60)
-    + .10 * depth + .10 * Math.tanh(day / 2.5);
-  S.forceS = (S.forceS || 0) * .55 + raw * .45;
-  S.force = clampN(.5 + .5 * S.forceS, .12, .88);
+  const ch60 = priceChangePct(60);
+  S.depthImb = depth; // ±0.5%挂单失衡，forceTick旧版权重20%使用
   // 战线语义：中间大道(x=0)=北京08:00开盘价。现价高于开盘→战线压向苏军侧(+x)，
   // 低于开盘→压向盟军侧(-x)，偏移与当日涨跌线性对应（每1%≈6单位，±2%封顶±12），
   // 涨跌500美元（约1%）可见移动约6单位；短时动量/吃单/盘口只作小幅叠加来回。
@@ -1524,17 +1517,42 @@ function finishBalance(bid, ask, bv, sv, stale) {
   const dayPush = clampN(day * 6, -12, 12);
   const overlay = clampN(clampN(ch60 * 5, -.5, .5) + taker * .3 + depth * .2, -1, 1);
   S.frontDay = dayPush; S.frontOverlay = overlay;
-  S.frontBase = clampN(dayPush + overlay, -13, 13);
+  // 前线基准锚定价格坐标(dayPush)，压制只在锚点附近偏移(forceTick更新suppressOffset,封顶±5)
+  S.frontBase = clampN(dayPush + overlay + (S.suppressOffset || 0), dayPush - 5.8, dayPush + 5.8);
   S.frontT = clampN(S.frontBase + S.impulse, -20, 20);
+  if (stale) return; // stale只作参考展示：冻结战力/价格历史/活跃度，不触发分级胜利
+  const nowMs = Date.now();
+  if (S.price) { S.pxHist.push({ t: nowMs, p: S.price }); while (S.pxHist.length && nowMs - S.pxHist[0].t > 90000) S.pxHist.shift(); }
   checkDayVictory(day);
-  $('forceFill').style.width = (S.force * 100).toFixed(1) + '%';
-  $('forceG').textContent = (S.force * 100).toFixed(0) + '%';
-  $('forceR').textContent = ((1 - S.force) * 100).toFixed(0) + '%';
   S.activityG = Math.min(1, .25 + S.buyVol / 3e6);
   S.activityR = Math.min(1, .25 + S.sellVol / 3e6);
-  if (Math.abs(S.bidLiq - bid0) > 1 || Math.abs(S.askLiq - ask0) > 1) { /* liquidity refresh for scene via S */ }
-  if (!state.demo && !stale) checkSurge(taker, S.buyVol + S.sellVol, false);
 }
+
+/* 旧版2D战力模型（refresh每400ms）：raw=.25*tanh(ch10/.03)+.25*tanh(ch60/.10)
+   +.15*i10+.15*i60+.20*ib；smoothS=smoothS*.6+raw*.4；share=.5+.5*smoothS。
+   当日涨跌不进战力（只决定战线坐标与分级胜利），短时大单/连续买卖可反压。 */
+function forceTick() {
+  if (!S.price) return;
+  if (typeof state !== 'undefined' && state.dataStatus && state.dataStatus.stale) return; // stale冻结
+  const ch10 = priceChangePct(10), ch60 = priceChangePct(60);
+  const sf = S.serverFlow && Date.now() - S.serverFlow.at < 4000 ? S.serverFlow : null;
+  const i10 = sf ? sf.i10 : flowRatio(10), i60 = sf ? sf.i60 : flowRatio(60);
+  const ib = S.depthImb || 0;
+  const raw = .25 * Math.tanh(ch10 / .03) + .25 * Math.tanh(ch60 / .10) + .15 * i10 + .15 * i60 + .20 * ib;
+  S.forceRaw = raw; S.forceParts = { ch10, ch60, i10, i60, ib };
+  S.forceS = (S.forceS || 0) * .6 + raw * .4;
+  S.force = clampN(.5 + .5 * S.forceS, 0, 1);
+  // 频繁拉锯手感:旧版前线形状tanh(s*1.6)只作锚点附近偏移放大(±5单位≈±0.83%价格等效),
+  // 基准仍是当日涨跌价格坐标——压制不能把战线推过价格锚±5.8,更不能与价格长期脱钩反向。
+  S.suppressOffset = Math.tanh(S.forceS * 1.6) * 5;
+  if (S.frontDay !== undefined) S.frontBase = clampN(S.frontDay + (S.frontOverlay || 0) + S.suppressOffset, S.frontDay - 5.8, S.frontDay + 5.8);
+  const ff = $('forceFill'); if (ff) ff.style.width = (S.force * 100).toFixed(1) + '%';
+  const fg = $('forceG'), fr2 = $('forceR');
+  if (fg) fg.textContent = (S.force * 100).toFixed(0) + '%';
+  if (fr2) fr2.textContent = ((1 - S.force) * 100).toFixed(0) + '%';
+}
+setInterval(forceTick, 400);
+window.__forceTick = forceTick;
 
 function applyTicker(t) {
   S.price = +t.lastPrice; S.high = +t.highPrice; S.low = +t.lowPrice; S.quoteVol = +t.quoteVolume;
@@ -1700,7 +1718,7 @@ function startDemo() {
   state.demo = true;
   demo.t = 0; demo.price = 68420; demo.open = 66980; demo.high = 69210; demo.low = 66380; demo.vol = 31.8e9;
   S.price = 0; S.open = demo.open; S.high = 0; S.low = 0; S.quoteVol = 0;
-  S.buyVol = 0; S.sellVol = 0; S.lastSurge = 0; S.surgeUntil = 0; S.force = .5; S.forceS = 0; S.flow = []; S.pxHist = []; S.frontT = 0;
+  S.buyVol = 0; S.sellVol = 0; S.lastSurge = 0; S.surgeUntil = 0; S.surgeSide = 0; S.serverFlow = null; S.depthImb = 0; S.force = .5; S.forceS = 0; S.flow = []; S.pxHist = []; S.frontT = 0;
   S.bidLiq = 0; S.askLiq = 0; S.lastAgg = 0;
   setConnection('sim');
   $('status').textContent = '离线演习 · 中转不可用，自动模拟行情';
@@ -1768,7 +1786,6 @@ function demoTick() {
   recordFlow(bv, sv);
   updateBalance(dp, bv, sv);
   $('status').textContent = '离线演习 · 模拟行情 · ' + clockText(now);
-  if (t === 18 || (t > 18 && (t - 18) % 40 === 0)) triggerSurge(Math.sin(t * .052 + .4) >= 0 ? 1 : -1);
   if (fireQueue.length > 300) fireQueue.splice(0, fireQueue.length - 300);
 }
 
@@ -4538,8 +4555,9 @@ function updateFactionEmblems(dt, t) {
     e.frame.position.y = e.board.position.y; e.beam.position.y = e.board.position.y;
     // 夺旗：价格线(战线)超越敌方军旗(±12=当日±2%)夺旗，退回迟滞带(10.5)内夺回，防抖动重复触发
     const flagX = -e.side * FLAG_XZ[0];
-    const beyond = e.side > 0 ? S.front < flagX : S.front > flagX;          // 战线越过本方军旗=被夺
-    const backInside = e.side > 0 ? S.front > flagX + 1.5 : S.front < flagX - 1.5; // 退回迟滞带=夺回
+    const anchorX = S.frontDay !== undefined ? S.frontDay : S.front; // 夺旗只认价格锚(当日±2%),压制偏移不夺旗
+    const beyond = e.side > 0 ? anchorX < flagX : anchorX > flagX;
+    const backInside = e.side > 0 ? anchorX > flagX + 1.5 : anchorX < flagX - 1.5;
     if (!e.flagInit) { e.flagInit = true; e.captured = beyond; e.flagDrop = beyond ? 1 : 0; }
     else if (!e.captured && beyond) {
       e.captured = true;
@@ -6899,7 +6917,7 @@ window.__battle3d = {
   airUnits() { return { helis: helis.map(h => ({ side: h.side, mode: h.mode, hp: Math.round(h.hp), visible: h.g.visible, pos: h.g.position.toArray().map(v => +v.toFixed(1)) })), jets: jets.map(j => ({ side: j.side, active: j.active, crashing: j.crashing, hp: Math.round(j.hp), visible: j.g.visible, pos: j.g.position.toArray().map(v => +v.toFixed(1)) })), staticWrecks: wrecks.length, tankWrecks: tanks.filter(t => t.active && t.state === 'wreck').length }; },
   crashAir(side, type) { const u = type === 'jet' ? jets.find(j => j.side === side && j.active && !j.crashing) : helis.find(h => h.side === side && (h.mode === 'attack' || h.mode === 'flyby')); if (!u) return false; damageAirUnit(u, type === 'jet' ? 'jet' : 'heli', 9999); return true; },
   getState() { return { weather: weather.key, weatherMode: weatherAuto.mode, weatherNextIn: Math.max(0, Math.round((weatherAuto.nextAt - performance.now()) / 1000)), weatherManualLeft: Math.max(0, Math.round((weatherAuto.manualUntil - performance.now()) / 1000)), bgm: window.__bgm ? window.__bgm.state() : null, cam: cam.autoTour ? 'tour' : (cam.tourEnabled && cam.tourPaused ? 'tour-paused' : 'manual'), tourEnabled: cam.tourEnabled, tourPaused: cam.tourPaused, front: S.front, frontT: S.frontT, frontVel: +(S.frontVel||0).toFixed(3),
-    unitX: { sg: avgX(troops.g), sr: avgX(troops.r), tg: avgTankX(1), tr: avgTankX(-1), aa: aaVehicles.filter(v=>v.state==='fight').map(v=>+v.x.toFixed(1)) }, frontDay: S.frontDay, frontOverlay: S.frontOverlay, impulse: S.impulse, price: S.price, anchor: S.anchor, demo: S.connection === 'sim', connection: S.connection, sw: { allied: SW.allied.charge, soviet: SW.soviet.charge, queue: swQueue.length }, tracers: tracers.filter(t => t.on).length, pendingShots: { ...pendingShots }, buildings: baseBuildings.filter(b => b.state === 'ok').length, tanks: tanks.filter(t => t.active).length, tankStates: tanks.filter(t=>t.active).map(t=>t.state), soldiers: { g: troops.g.filter(x=>x.state!=='waiting').length, r: troops.r.filter(x=>x.state!=='waiting').length, deadG: troops.g.filter(x=>x.state==='dying'||x.state==='dead').length, deadR: troops.r.filter(x=>x.state==='dying'||x.state==='dead').length, marchG: troops.g.filter(x=>x.state==='march').length, marchR: troops.r.filter(x=>x.state==='march').length }, helis: helis.filter(h => h.mode === 'attack' || h.mode === 'flyby').length, jets: jets.filter(j => j.active).length, render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } }; }
+    unitX: { sg: avgX(troops.g), sr: avgX(troops.r), tg: avgTankX(1), tr: avgTankX(-1), aa: aaVehicles.filter(v=>v.state==='fight').map(v=>+v.x.toFixed(1)) }, frontDay: S.frontDay, frontOverlay: S.frontOverlay, suppressOffset: +(S.suppressOffset||0).toFixed(2), impulse: S.impulse, price: S.price, anchor: S.anchor, demo: S.connection === 'sim', connection: S.connection, sw: { allied: SW.allied.charge, soviet: SW.soviet.charge, queue: swQueue.length }, tracers: tracers.filter(t => t.on).length, pendingShots: { ...pendingShots }, buildings: baseBuildings.filter(b => b.state === 'ok').length, tanks: tanks.filter(t => t.active).length, tankStates: tanks.filter(t=>t.active).map(t=>t.state), soldiers: { g: troops.g.filter(x=>x.state!=='waiting').length, r: troops.r.filter(x=>x.state!=='waiting').length, deadG: troops.g.filter(x=>x.state==='dying'||x.state==='dead').length, deadR: troops.r.filter(x=>x.state==='dying'||x.state==='dead').length, marchG: troops.g.filter(x=>x.state==='march').length, marchR: troops.r.filter(x=>x.state==='march').length }, helis: helis.filter(h => h.mode === 'attack' || h.mode === 'flyby').length, jets: jets.filter(j => j.active).length, render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } }; }
 };
 
 
