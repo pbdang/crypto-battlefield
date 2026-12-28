@@ -1,0 +1,47 @@
+BTC 多空战场 3D 背景音乐授权清单（2026-12-28 核实）
+
+以下曲目作者均为 Kevin MacLeod，来源 incompetech.com 官方下载，
+授权：Creative Commons: By Attribution 4.0 (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+官方 FAQ（https://incompetech.com/music/royalty-free/faq.html）确认：
+可用于 YouTube 并变现、流媒体、现场演出等，须标注作者。
+标注格式："曲名" Kevin MacLeod (incompetech.com) Licensed under
+Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
+页面右下角已标注当前曲目；本文件为完整清单。
+文件经转码 128kbps MP3 + 响度统一（loudnorm -16 LUFS），内容未剪辑，
+播放时按曲跳过前奏（currentTime 起播点）。
+
+Tier1 常态激战池：
+1. "Mechanolith" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mechanolith.mp3
+2. "Volatile Reaction" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Volatile%20Reaction.mp3
+3. "Undaunted" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Undaunted.mp3
+
+Tier2 决战高潮池：
+4. "Five Armies" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3
+5. "Devastation and Revenge" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Devastation%20and%20Revenge.mp3
+6. "Black Vortex" Kevin MacLeod (incompetech.com)
+   https://incompetech.com/music/royalty-free/mp3-royaltyfree/Black%20Vortex.mp3
+
+--- 2026-12-28 更新：Pixabay 6 首接入曲目池（用户自 Pixabay 下载）---
+授权：Pixabay Content License，免费可商用、免标注、禁止单独分发音频文件
+https://pixabay.com/service/license-summary/
+文件仅经本站同源 /battle3d/music/ 白名单路由供页面播放，不作公开直链分发。
+转码 128kbps MP3 + 响度统一 loudnorm -16 LUFS，播放跳前奏起播。
+
+Tier1 常态激战池：
+7. "Industrial Rock Tension" BrightestAvenue (Pixabay)
+8. "Dark Industrial" TazDev_music (Pixabay)
+9. "Brain Implant" VasilYatsevich (Pixabay)
+
+Tier2 决战高潮池：
+10. "War Metal Trailer" LiteSaturation (Pixabay)
+11. "Epic Cyber Rock Industrial Metal" Alec_Koff (Pixabay)
+12. "Trailer War" The_Mountain (Pixabay)
+
+注：上方 Kevin MacLeod 6 首保留在服务器作备用，未在当前轮播池内；
+文件加载失败时页面自动切原创程序化合成 BGM 兜底。
