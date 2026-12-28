@@ -1481,22 +1481,25 @@ function updateBalance(dp, bv, sv) {
   renderBook(dp);
   finishBalance(bid, ask, bv, sv);
 }
-function updateBalanceAgg(f, bv, sv) {
-  // 服务端聚合 feed：流动性/五层带/大挂单墙/盘口档位已算好
+function updateBalanceAgg(f, bv, sv, stale) {
+  // 服务端聚合 feed：流动性/五层带/大挂单墙/盘口档位已算好。
+  // 盘口深度与墙体属于参考展示，stale 时仍更新（页面保留过期标识）；
+  // win 买卖力量统计与展示分离，stale 时禁止过期 win 影响 buyVol/sellVol。
   const bid = f.liq[0], ask = f.liq[1];
   S.bidLiq = bid; S.askLiq = ask;
   S.bookBands = { price: S.price, bid: f.bands.bid, ask: f.bands.ask, ts: Date.now() };
   const wr = rows => rows.map(([price, amt]) => ({ price, amt }));
   S.bookWalls = { price: S.price, bid: wr(f.walls.bid), ask: wr(f.walls.ask), ts: Date.now() };
   renderBook(f.book);
-  finishBalance(bid, ask, bv, sv);
+  finishBalance(bid, ask, bv, sv, stale);
 }
-function finishBalance(bid, ask, bv, sv) {
+function finishBalance(bid, ask, bv, sv, stale) {
   const bid0 = bid, ask0 = ask;
   $('bidLiq').textContent = fmt$(bid); $('askLiq').textContent = fmt$(ask);
   $('resG').textContent = fmt$(bid) + ' · ' + Math.round(bid / 50000) + ' 兵 · 坦克 ' + tankCap(bid);
   $('resR').textContent = fmt$(ask) + ' · ' + Math.round(ask / 50000) + ' 兵 · 坦克 ' + tankCap(ask);
-  S.buyVol = S.buyVol * .6 + bv * .4; S.sellVol = S.sellVol * .6 + sv * .4;
+  const vols = smoothWinVolumes(S.buyVol, S.sellVol, bv, sv, stale);
+  S.buyVol = vols.buyVol; S.sellVol = vols.sellVol;
   const taker = (S.buyVol - S.sellVol) / Math.max(S.buyVol + S.sellVol, 1);
   const depth = (bid - ask) / Math.max(bid + ask, 1);
   const day = S.open ? (S.price / S.open - 1) * 100 : 0;
@@ -1530,7 +1533,7 @@ function finishBalance(bid, ask, bv, sv) {
   S.activityG = Math.min(1, .25 + S.buyVol / 3e6);
   S.activityR = Math.min(1, .25 + S.sellVol / 3e6);
   if (Math.abs(S.bidLiq - bid0) > 1 || Math.abs(S.askLiq - ask0) > 1) { /* liquidity refresh for scene via S */ }
-  if (!state.demo) checkSurge(taker, S.buyVol + S.sellVol, false);
+  if (!state.demo && !stale) checkSurge(taker, S.buyVol + S.sellVol, false);
 }
 
 function applyTicker(t) {
@@ -1605,6 +1608,11 @@ function feedDataState(f) {
   const incremental = !f.init && !resync && !stale;
   return { stale, gap, resync, cursorAhead, incremental, staleAgeMs: ds.staleAgeMs || f.staleAgeMs || 0, gapFrom: ds.gapFrom ?? null, gapTo: ds.gapTo ?? null };
 }
+function smoothWinVolumes(buyVol, sellVol, bv, sv, stale) {
+  // stale：过期 win 不得平滑进买卖力量；恢复实时后才继续更新。
+  if (stale) return { buyVol, sellVol };
+  return { buyVol: buyVol * .6 + bv * .4, sellVol: sellVol * .6 + sv * .4 };
+}
 /* FE-BATCH3-END */
 window.__feedValidate = validateFeed;
 window.__feedState = () => ({ failCount: state.failCount, polling: state.polling, demo: state.demo, lastAgg: S.lastAgg, lastError: state.lastError, dataStatus: state.dataStatus });
@@ -1642,7 +1650,7 @@ async function poll() {
     const nc = (typeof f.nextCursor === 'number') ? f.nextCursor : f.lastAgg;
     if (!stale && cursorAhead) S.lastAgg = nc; // 游标超前：回退到服务端可交付游标
     else if (!stale && nc > S.lastAgg) S.lastAgg = nc; // stale 禁止推进/回退游标，恢复后正常处理
-    updateBalanceAgg(f, f.win[0], f.win[1]);
+    updateBalanceAgg(f, f.win[0], f.win[1], stale);
     if (stale) $('status').textContent = '数据过期 · Binance 中转快照（约 ' + Math.max(1, Math.round(state.dataStatus.staleAgeMs / 1000)) + ' 秒前）· 重试中';
     else if (gap) $('status').textContent = '数据缺口已重同步 · 缺失 ' + (ds.gapFrom ?? '?') + '–' + (ds.gapTo ?? '?') + ' · ' + clockText(Date.now());
     else if (resync) $('status').textContent = '游标已重同步 · Binance 中转 · ' + clockText(Date.now());
