@@ -1495,12 +1495,8 @@ function updateBalanceAgg(f, bv, sv, stale) {
   }
   finishBalance(bid, ask, bv, sv, stale);
 }
-/* 军旗视觉一致：旗在±12=当日±2%。压制偏移/冲量不得让视觉战线提前越旗；
-   当日涨跌未达±2%时战线钳在旗内侧(±11.85)，达到±2%才允许越旗夺旗。 */
-function clampFrontVisual(x) {
-  const d = S.dayPct || 0;
-  return clampN(x, d <= -2 ? -20 : -11.85, d >= 2 ? 20 : 11.85);
-}
+/* 价格线严格坐标：旗在±12=当日±2%，价格线=当日涨跌×6封顶±12，
+   未达±2%线在旗内侧、达到±2%线到旗位，视觉与夺旗判定天然一致。 */
 function finishBalance(bid, ask, bv, sv, stale) {
   const bid0 = bid, ask0 = ask;
   $('bidLiq').textContent = fmt$(bid); $('askLiq').textContent = fmt$(ask);
@@ -1518,14 +1514,14 @@ function finishBalance(bid, ask, bv, sv, stale) {
   // 涨跌500美元（约1%）可见移动约6单位；短时动量/吃单/盘口只作小幅叠加来回。
   // 旧公式锚点价差钳制±9会饱和：现价远低于锚点时涨500仍钉在-9不动，已废弃。
   S.anchor = S.open || S.price;
-  // 确定性价格坐标：战线位置由当日涨跌唯一决定（每1%≈6单位，±2%封顶±12），同价同位；
-  // 短时动量/吃单/盘口只作封顶±1单位的小幅叠加（旧版叠加可达±10+冲量±5，同为48600位置能差十几单位，已废弃）
+  // 严格价格坐标（2026-12-29修失准）：价格线/价格牌/战线位置=当日涨跌唯一决定
+  // （每1%≈6单位，±2%封顶±12=军旗位），同价同位。压制/吃单/盘口/大单冲量
+  // 一律不移动价格线，只影响部队/火力/横幅（suppressTick的surge驱动）。
+  // 此前overlay±1+suppressOffset±5+impulse叠加，-0.20%时线被压到苏军旗附近，已废弃。
   const dayPush = clampN(day * 6, -12, 12);
-  const overlay = clampN(clampN(ch60 * 5, -.5, .5) + taker * .3 + depth * .2, -1, 1);
-  S.dayPct = day; S.frontDay = dayPush; S.frontOverlay = overlay;
-  // 前线基准锚定价格坐标(dayPush)，压制只在锚点附近偏移(forceTick更新suppressOffset,封顶±5)
-  S.frontBase = clampFrontVisual(clampN(dayPush + overlay + (S.suppressOffset || 0), dayPush - 5.8, dayPush + 5.8));
-  S.frontT = clampFrontVisual(S.frontBase + S.impulse);
+  S.dayPct = day; S.frontDay = dayPush; S.frontOverlay = 0;
+  S.frontBase = dayPush;
+  S.frontT = dayPush;
   if (stale) return; // stale只作参考展示：冻结战力/价格历史/活跃度，不触发分级胜利
   const nowMs = Date.now();
   if (S.price) { S.pxHist.push({ t: nowMs, p: S.price }); while (S.pxHist.length && nowMs - S.pxHist[0].t > 90000) S.pxHist.shift(); }
@@ -1548,10 +1544,9 @@ function forceTick() {
   S.forceRaw = raw; S.forceParts = { ch10, ch60, i10, i60, ib };
   S.forceS = (S.forceS || 0) * .6 + raw * .4;
   S.force = clampN(.5 + .5 * S.forceS, 0, 1);
-  // 频繁拉锯手感:旧版前线形状tanh(s*1.6)只作锚点附近偏移放大(±5单位≈±0.83%价格等效),
-  // 基准仍是当日涨跌价格坐标——压制不能把战线推过价格锚±5.8,更不能与价格长期脱钩反向。
+  // 压制强度只作诊断/部队火力驱动(suppressTick)，不移动价格线：
+  // 价格线严格=当日涨跌坐标(finishBalance的dayPush)，forceTick不得改frontBase。
   S.suppressOffset = Math.tanh(S.forceS * 1.6) * 5;
-  if (S.frontDay !== undefined) S.frontBase = clampFrontVisual(clampN(S.frontDay + (S.frontOverlay || 0) + S.suppressOffset, S.frontDay - 5.8, S.frontDay + 5.8));
   const ff = $('forceFill'); if (ff) ff.style.width = (S.force * 100).toFixed(1) + '%';
   const fg = $('forceG'), fr2 = $('forceR');
   if (fg) fg.textContent = (S.force * 100).toFixed(0) + '%';
@@ -6989,9 +6984,9 @@ function animate() {
   weather.envFlash = Math.max(0, weather.envFlash - dt * 2.4);
   // 战绩平衡与战线
   S.impulse *= Math.exp(-dt * .6); S.pushG *= Math.exp(-dt * .3); S.pushR *= Math.exp(-dt * .3);
-  S.frontT = clampFrontVisual(S.frontBase + S.impulse);
+  S.frontT = S.frontBase; // 价格线目标严格=当日涨跌坐标，冲量不叠加
   const _prevFront = S.front;
-  S.front = clampFrontVisual(S.front + (S.frontT - S.front) * Math.min(1, dt * 2.4)); // 快速收敛；未达±2%不越军旗
+  S.front = S.front + (S.frontT - S.front) * Math.min(1, dt * 2.4); // 平滑收敛到价格坐标
   S.frontVel = ((S.front - _prevFront) / Math.max(dt, .001)) * .35 + (S.frontVel || 0) * .65; // 战线速度：部队整队随价格进退
   colorTerrain(S.front);
   // 天气
@@ -7007,8 +7002,8 @@ function animate() {
   const baseP = S.price ? Math.round(S.price / 50) * 50 : 0;
   for (const sp of priceLabels) {
     const off = sp.userData.off, lp = baseP + off * 50;
-    // 刻度牌按价格坐标排布：现价变动时整排平滑滚动，现价牌贴战线高亮
-    const x = S.front + (S.price ? (lp - S.price) / 50 * 2.2 + off * 8.5 : off * 13.5);
+    // 价格牌严格贴价格线（当日涨跌坐标），不加任何偏移
+    const x = S.front;
     sp.position.set(x, heightAt(x, -28) + 4.25, -28);
     setPriceLabel(sp, off === 0 && S.price ? fmtP(S.price) : baseP ? lp.toLocaleString('en-US') : '--', off === 0);
   }
